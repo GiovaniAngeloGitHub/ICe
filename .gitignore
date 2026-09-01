@@ -1,0 +1,14 @@
+# dados pesados / não versionados
+**/data/raw/
+**/data/embeddings/
+**/__pycache__/
+**/.venv/
+**/.ipynb_checkpoints/
+*.pyc
+
+# credenciais
+token
+.env
+
+# build de slides
+_site/

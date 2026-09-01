@@ -1,0 +1,63 @@
+name: Slides
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build every deck (*/slides/*.md)
+        run: |
+          set -e
+          mkdir -p _site
+          shopt -s nullglob
+          for md in */slides/*.md; do
+            proj=$(echo "$md" | cut -d/ -f1)
+            srcdir=$(dirname "$md")
+            outdir="_site/$proj"
+            mkdir -p "$outdir"
+            echo "::group::$md"
+            docker run --rm -v "$PWD:/w" -w /w -e MARP_USER=root:root marpteam/marp-cli:v4.1.2 \
+              "$md" --html --allow-local-files -o "$outdir/index.html"
+            docker run --rm -v "$PWD:/w" -w /w -e MARP_USER=root:root marpteam/marp-cli:v4.1.2 \
+              "$md" --pdf  --allow-local-files -o "$outdir/slides.pdf"
+            [ -d "$srcdir/img" ] && cp -r "$srcdir/img" "$outdir/img" || true
+            echo "::endgroup::"
+          done
+          {
+            echo '<!doctype html><meta charset="utf-8"><title>ICe — apresentacoes</title>'
+            echo '<h1>ICe — apresentacoes</h1><ul>'
+            for d in _site/*/; do
+              p=$(basename "$d")
+              echo "<li><a href=\"$p/\">$p</a> &nbsp;|&nbsp; <a href=\"$p/slides.pdf\">PDF</a></li>"
+            done
+            echo '</ul>'
+          } > _site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
